@@ -9,7 +9,8 @@ const buttonsRow = document.getElementById('buttons');
 const canvas = document.getElementById('drawing');
 const ctx = canvas.getContext('2d', { willReadFrequently: true });
 const controls = document.getElementById('controls');
-const instructions = document.getElementById('instructions');
+const mapBtn = document.getElementById('mapBtn');
+const backBtn = document.getElementById('backBtn');
 
 const MAX_SIZE = 1400; // shrink big phone photos so processing stays fast
 let sourceData = null; // the photo currently being edited
@@ -41,6 +42,12 @@ addBtn.addEventListener('click', () => {
   colorPicker.hidden = false;
 });
 
+mapBtn.addEventListener('click', () => {
+  if (mode === 'floating') enterMapMode();
+});
+
+backBtn.addEventListener('click', enterFloatMode);
+
 colorPicker.addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-color]');
   if (!btn) return;
@@ -64,7 +71,8 @@ function enterEditMode() {
   addBtn.hidden = true;
   takeBtn.textContent = '🔄 Retake';
   tools.hidden = true;
-  instructions.hidden = true;
+  mapBtn.hidden = true;
+  backBtn.hidden = true;
 }
 
 function enterFloatMode() {
@@ -73,10 +81,22 @@ function enterFloatMode() {
   sliderWrap.style.display = 'none';
   doneBtn.hidden = true;
   addBtn.hidden = false;
+  backBtn.hidden = true;
   rotateBtn.hidden = true;
-  takeBtn.hidden = true;        // no Start over in the gallery
+  takeBtn.hidden = true;
   tools.hidden = false;
-  instructions.hidden = false;
+  mapBtn.hidden = false;
+  applyCamera(); // back to the normal close-up view
+}
+
+// The whole map shrunk to fit the screen: only the Back button and the map are shown
+function enterMapMode() {
+  mode = 'map';
+  addBtn.hidden = true;
+  backBtn.hidden = false;
+  mapBtn.hidden = true;
+  tools.hidden = true;
+  applyCamera();
 }
 
 // ---------- Taking the photo ----------
@@ -306,7 +326,16 @@ function clampCamera() {
 }
 
 function applyCamera() {
-  world.style.transform = `translate(${-camX}px, ${-camY}px)`;
+  world.style.transformOrigin = '0 0';
+  if (mode === 'map') {
+    // Show the whole world, shrunk to fit and centered
+    const s = Math.min(layoutW() / worldW, layoutH() / worldH);
+    const ox = (layoutW() - worldW * s) / 2;
+    const oy = (layoutH() - worldH * s) / 2;
+    world.style.transform = `translate(${ox}px, ${oy}px) scale(${s})`;
+  } else {
+    world.style.transform = `translate(${-camX}px, ${-camY}px)`;
+  }
 }
 
 function sizeWorld() {

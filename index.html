@@ -25,7 +25,6 @@
     body.rotated #controls { padding: 14px 16px; }
     body.rotated #tools { left: 14px; }
     body.rotated #colorPicker { padding: 14px 16px; }
-    body.rotated #instructions { right: 14px; }
 
 
     #drawing {
@@ -219,31 +218,36 @@
       pointer-events: none;
       z-index: 1;
     }
-
-    #instructions {
+    #mapBtn {
       position: fixed;
       right: calc(14px + env(safe-area-inset-right));
-      top: 40%;
+      top: 50%;
       transform: translateY(-50%);
-      height: 70%;            /* resize the clipboard here */
-      pointer-events: none;   /* touches pass through so you can still pan */
+      background: none;
+      padding: 0;
+      border-radius: 0;
+      -webkit-tap-highlight-color: transparent;
       z-index: 3;
     }
-    #instructions[hidden] { display: none; }
-    #instructions img { display: block; height: 100%; width: auto; }
+    #mapBtn[hidden] { display: none; }
+    #mapBtn img {
+      display: block;
+      height: 120px;      /* resize the map button here */
+      width: auto;
+      pointer-events: none;
+    }
+    body.rotated #mapBtn { right: 14px; }
+    body:has(#colorPicker:not([hidden])) #mapBtn { visibility: hidden; }
 
-    /* Hide it while the color question is open so they don't overlap */
-    body:has(#colorPicker:not([hidden])) #instructions { visibility: hidden; }
-
-    #addBtn {
+      #addBtn, #backBtn {
       background: none;
       padding: 0;
       border-radius: 0;
       -webkit-tap-highlight-color: transparent;
     }
-    #addBtn img {
+    #addBtn img, #backBtn img {
       display: block;
-      height: 125px;   /* change this to resize the button */
+      height: 100px;
       width: auto;
       pointer-events: none;
     }
@@ -261,9 +265,7 @@
       <div class="tool" data-tool="hand"><img src="Hand_Main.png" alt="hand" draggable="false"></div>
     </div>
   </div>
-  <div id="instructions" hidden>
-    <img src="Instructions.png" alt="Instructions">
-  </div>
+  <button id="mapBtn" hidden aria-label="Map"><img src="Map.png" alt=""></button>
 
   <div id="controls">
     <div id="sliderWrap">
@@ -288,11 +290,12 @@
       <button id="doneBtn" hidden>✅ Done</button>
       <button id="rotateBtn" hidden>↻ Rotate</button>
       <button id="addBtn" hidden aria-label="Add drawing"><img src="AddDrawing.png" alt=""></button>
+      <button id="backBtn" hidden aria-label="Back"><img src="Back.png" alt=""></button>
     </div>
   </div>
 
   <input type="file" id="fileInput" accept="image/*" capture="environment" hidden>
 
-  <script src="sketch.js?v=27"></script>
+  <script src="sketch.js?v=28"></script>
 </body>
 </html>
