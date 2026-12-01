@@ -43,6 +43,15 @@
       pointer-events: none;
       z-index: 1;
     }
+    .fight {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 200px;      /* size of the fight GIF, adjust to taste */
+      height: auto;
+      pointer-events: none;
+      z-index: 1;
+    }
     #world {
       position: absolute;
       top: 0;
@@ -232,7 +241,7 @@
     #mapBtn[hidden] { display: none; }
     #mapBtn img {
       display: block;
-      height: 120px;      /* resize the map button here */
+      height: 150px;      /* resize the map button here */
       width: auto;
       pointer-events: none;
     }
@@ -296,6 +305,6 @@
 
   <input type="file" id="fileInput" accept="image/*" capture="environment" hidden>
 
-  <script src="sketch.js?v=28"></script>
+  <script src="sketch.js?v=29"></script>
 </body>
 </html>

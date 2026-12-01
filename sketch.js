@@ -412,6 +412,9 @@ const MOOD_CHANCE = 1;   // odds a finished conversation leaves them with a mood
 const ANGRY_SHARE = 0.5;   // when there is a mood, odds it's angry (the rest are happy)
 const MOOD_TIME = 15;      // seconds the mood icons stay above their heads
 
+const FIGHT_CHANCE = 0.5;  // odds an angry conversation turns into a fight
+const FIGHT_TIME = 10;     // seconds the fight GIF plays
+
 let creatures = []; // every drawing on the screen
 let rafId = null;
 let lastTime = 0;
@@ -488,6 +491,7 @@ window.addEventListener('mouseup', endTouch);
 // Send every drawing flying outward from the point where the finger was
 function scatter(fx, fy) {
   for (const c of creatures) {
+    if (c.fighting) continue;
     endChat(c);
     const dx = (c.x + c.w / 2) - fx;
     const dy = (c.y + c.h / 2) - fy;
@@ -581,6 +585,7 @@ function addCreature() {
     bounceTimer: 0,
     moodEl: null,
     moodT: 0,
+    fighting: false,
   });
 
   enterFloatMode();
@@ -602,6 +607,8 @@ function wipeCreatures() {
   creatures = [];
   if (rafId) cancelAnimationFrame(rafId);
   rafId = null;
+  for (const f of fights) f.el.remove();
+  fights = [];
 }
 
 // ----- The animation loop -----
@@ -612,10 +619,10 @@ function wipeCreatures() {
 function checkChats(now) {
   for (let i = 0; i < creatures.length; i++) {
     const a = creatures[i];
-    if (a.chatT >= 0 || now < a.chatReadyAt) continue;
+    if (a.fighting || a.chatT >= 0 || now < a.chatReadyAt) continue;
     for (let j = i + 1; j < creatures.length; j++) {
       const b = creatures[j];
-      if (b.chatT >= 0 || now < b.chatReadyAt) continue;
+      if (b.fighting || b.chatT >= 0 || now < b.chatReadyAt) continue;
       const dx = (a.x + a.w / 2) - (b.x + b.w / 2);
       const dy = (a.y + a.h / 2) - (b.y + b.h / 2);
       if (Math.hypot(dx, dy) > CHAT_RADIUS) continue;
@@ -683,15 +690,73 @@ function removeMood(c) {
   if (c.moodEl) { c.moodEl.remove(); c.moodEl = null; }
 }
 
-// Called when a conversation finishes: maybe leave both drawings angry or happy
+// Called when a conversation finishes: maybe leave both drawings angry or happy,
+// and an angry pair might start a fight
 function chatMood(a, b) {
   if (!a || !b || Math.random() >= MOOD_CHANCE) return;
-  const icons = Math.random() < ANGRY_SHARE
+
+  const angry = Math.random() < ANGRY_SHARE;
+  if (angry && Math.random() < FIGHT_CHANCE) {
+    startFight(a, b);
+    return;
+  }
+
+  const icons = angry
     ? ['Exclamation.png', 'AngryMarks.png']
     : ['HappyMarks.png', 'Smile.png'];
   if (Math.random() < 0.5) icons.reverse(); // which drawing gets which icon is random
   setMood(a, icons[0]);
   setMood(b, icons[1]);
+}
+// ----- Fights -----
+
+let fights = []; // every fight currently going on
+
+function startFight(a, b) {
+  for (const c of [a, b]) {
+    c.fighting = true;
+    removeMood(c);
+    c.el.style.visibility = 'hidden'; // the drawing disappears while the GIF plays
+  }
+  const el = document.createElement('img');
+  el.className = 'fight';
+  el.src = 'Fight.gif';
+  el.alt = '';
+  world.appendChild(el);
+  fights.push({ a: a, b: b, t: 0, el: el });
+}
+
+// Keeps each fight GIF between its two drawings and ends it when time is up
+function updateFights(dt) {
+  for (let i = fights.length - 1; i >= 0; i--) {
+    const f = fights[i];
+    f.t += dt;
+    const cx = (f.a.x + f.a.w / 2 + f.b.x + f.b.w / 2) / 2;
+    const cy = (f.a.y + f.a.h / 2 + f.b.y + f.b.h / 2) / 2;
+    f.el.style.transform = `translate(${cx}px, ${cy}px) translate(-50%, -50%)`;
+    if (f.t >= FIGHT_TIME) {
+      endFight(f);
+      fights.splice(i, 1);
+    }
+  }
+}
+
+function endFight(f) {
+  f.el.remove();
+  const [win, lose] = Math.random() < 0.5 ? [f.a, f.b] : [f.b, f.a];
+
+  for (const c of [f.a, f.b]) {
+    c.fighting = false;
+    c.el.style.visibility = '';
+    c.chatReadyAt = performance.now() + CHAT_REST * 1000;
+    // Wander off in a fresh direction
+    const angle = Math.random() * Math.PI * 2;
+    c.vx = Math.cos(angle) * c.cruise;
+    c.vy = Math.sin(angle) * c.cruise;
+  }
+
+  setMood(win, 'Winner.png');
+  setMood(lose, 'Loser.png');
 }
 
 function tick(now) {
@@ -708,6 +773,7 @@ function tick(now) {
   const bottom = worldH - (layoutH() - buttonsTop()) - 8;
 
   checkChats(now); // do any two nearby drawings start talking?
+  updateFights(dt);
 
   for (const c of creatures) {
     // Distance from this drawing to the food and to the broom (if being dragged)
@@ -719,7 +785,9 @@ function tick(now) {
     const bdy = (c.y + c.h / 2) - broom.y;
     const bdist = Math.hypot(bdx, bdy) || 1;
 
-    if (food.active && fdist < FOOD_RADIUS) {
+    if (c.fighting) {
+      // busy fighting: ignore the tools
+    } else if (food.active && fdist < FOOD_RADIUS) {
       endChat(c);
       // Food is close: rush toward it, slowing down as they arrive
       const want = Math.min(FOOD_SPEED, fdist * 2);
@@ -764,7 +832,7 @@ function tick(now) {
     }
 
     // Move (talking drawings stand still)
-    if (!chatting) {
+    if (!chatting && !c.fighting) {
       c.x += c.vx * dt;
       c.y += c.vy * dt;
 
@@ -915,6 +983,7 @@ tools.addEventListener('pointerdown', (e) => {
 function drawingsUnderGhost(toolName) {
   const found = [];
   for (const c of creatures) {
+    if (c.fighting) continue;
     if (toolName === 'hand') {
       // Over the drawing itself (creature positions are in world coords, so shift by the camera)
       const left = c.x - camX, top = c.y - camY;
