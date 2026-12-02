@@ -1,10 +1,21 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+
+<!-- PAGE SETUP 
+  Basic info the browser needs before starting anything
+-->  
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Drawing Capture</title>
+  <title>Cyber-Gallery</title>
+  
   <style>
+
+    /* PAGE BASICS
+        - Removes default page margins, makes the page fit whole screen in landscape
+        - turns off scrolling
+        - Adds a pink boarder/background and the default font
+    */
     html, body {
       margin: 0;
       height: 100%;
@@ -14,32 +25,45 @@
     }
     html { background: #ffb6c1; }
 
-    /* When the phone reports portrait, JS sets this class and rotates the whole page */
+    /* ROTATED LAYOUT
+        - When the phone is sensed as portrait mode (this happens usually after the phone takes a photo),
+        sketch.js adds the class 'rotated' to the body and makes the whole page turn 90 degrees
+        so it still looks sideways even if its technically vertical by default. The rotation itself is in sketch.js,
+        the code here controls the spacing while rotated.
+    */
     body.rotated {
       position: fixed;
       top: 0;
       left: 0;
       transform-origin: 0 0;
     }
-    /* Safe-area insets refer to the portrait screen, so use plain padding while rotated */
+
     body.rotated #controls { padding: 14px 16px; }
     body.rotated #tools { left: 14px; }
     body.rotated #colorPicker { padding: 14px 16px; }
 
-
+    /* PHOTO EDITING CANVAS
+        - #drawing shows your photo while you adjust it
+    */
     #drawing {
       position: fixed;
       inset: 0;
       width: 100%;
       height: 100%;
-      object-fit: contain; /* keeps the drawing's proportions */
-      z-index: 2;          /* sits above the waddling drawings while you edit */
+      object-fit: contain; 
+      z-index: 2;          
     }
+
+    /* GALLERY DRAWINGS AND FIGHT GIF
+        - .creature is every drawing on the digital space, sketch.js is what moves every one with a 
+        transform. the transform-origin is what makes it pivot and look like its walking around.
+        - .fight is the gif that plays between two drawings during a fight.
+    */
     .creature {
       position: absolute;
       top: 0;
       left: 0;
-      transform-origin: 50% 100%; /* pivot from the "feet" */
+      transform-origin: 50% 100%; 
       pointer-events: none;
       z-index: 1;
     }
@@ -47,21 +71,32 @@
       position: absolute;
       top: 0;
       left: 0;
-      width: 200px;      /* size of the fight GIF, adjust to taste */
+      width: 200px;     
       height: auto;
       pointer-events: none;
       z-index: 1;
     }
+
+    /* THE MAP WORLD
+        - the big area that the drawings can roam. Holding the background iamge and every drawing.
+        It moves as a piece when you pan and shrinks when you open the map view. 
+    */
     #world {
       position: absolute;
       top: 0;
       left: 0;
       background: #ffb6c1 center / 100% 100% no-repeat;
-      pointer-events: none; /* touches pass through to touchLayer */
+      pointer-events: none; 
       z-index: 0;
       will-change: transform;
     }
 
+    /* BOTTOM BUTTON ROW
+        - #controls is the strip pinned the the lower part of the screen. It holds the
+        sensitivity slider and the buttons. The pointer events let touches pass through
+        the empty spots of the strip while the buttons still work. Without this, you
+        wouldn't be able to use the hand tool as the invisible strip blocked the hand tool.
+    */
     #controls {
       position: fixed;
       left: 0;
@@ -71,8 +106,8 @@
               calc(10px + env(safe-area-inset-bottom))
               calc(16px + env(safe-area-inset-left));
       display: flex;
-      flex-direction: row;       /* slider and buttons side by side */
-      align-items: flex-end;     /* keeps the buttons from shifting when the slider appears */
+      flex-direction: row;       
+      align-items: flex-end;    
       justify-content: center;
       gap: 20px;
       z-index: 3;
@@ -108,15 +143,29 @@
       gap: 16px;
       flex-shrink: 0;
     }
+
+    /* TOUCH LAYER
+        - an invisible layer behind everything that catches your finger
+        for holding and moving.
+        - touch-acting none stops Safari from scrolling or zooming while you drag
+        - the user-select and callout lines stop text selection and the pop-up menu
+        that can appear while you hold your finger down.
+    */
     #touchLayer {
       position: fixed;
      inset: 0;
-      touch-action: none; /* stops Safari from scrolling or zooming while you hold */
+      touch-action: none; 
       -webkit-user-select: none;
      user-select: none;
       -webkit-touch-callout: none;
       z-index: 0;
     }
+
+    /* COLOR PICKER
+        - The 'what color did you draw it?' box stay hidden until you press 
+        'Add Drawing'. The four color buttons are images, so the background
+        none and padding 0 removed the default button look I had before
+    */
     #colorPicker {
       position: fixed;
       top: 0;
@@ -130,7 +179,7 @@
       flex-direction: column;
       align-items: center;
       gap: 14px;
-      z-index: 4; /* above the controls so it can't be missed */
+      z-index: 4;
     }
     #colorPicker[hidden] { display: none; }
     #colorPicker h2 {
@@ -154,30 +203,37 @@
     }
     #colorButtons img {
       display: block;
-      height: 80px;      /* resize the color buttons here */
+      height: 80px;      
       width: auto;
       pointer-events: none;
     }
+
+    /* TOOLS BAR
+        - #tools in the panel on the left. 
+        - #toolslist places the three tool icons on top of it
+        - .tool is a draggable icon. 
+        - .tool-ghost is a copy of an icon that follows your finger while you drag
+    */
     #tools {
       position: fixed;
       left: calc(14px + env(safe-area-inset-left));
       top: 50%;
       transform: translateY(-50%);
-      height: 75%;            /* resize the bar here */
+      height: 75%;            
       z-index: 3;
-      pointer-events: none;   /* the empty bar doesn't block panning */
+      pointer-events: none;   
     }
     #toolsBg { display: block; height: 100%; width: auto; }
     #toolList {
       position: absolute;
-      inset: 24% 12% 8% 12%;  /* keeps the buttons below the "TOOLS" title */
+      inset: 24% 12% 8% 12%;  
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: space-around;
     }
     #tools .tool {
-      pointer-events: auto;   /* but the buttons still catch drags */
+      pointer-events: auto;   
       min-width: 0;
       font-size: 16px;
       padding: 8px 10px;
@@ -195,21 +251,21 @@
     }
     .tool img {
       display: block;
-      max-width: 76px;    /* icon size inside the bar */
+      max-width: 76px;    
       max-height: 62px;
       width: auto;
       height: auto;
       pointer-events: none;
       -webkit-user-drag: none;
     }
-    #tools .tool { pointer-events: auto; } /* the icons still catch drags */
+    #tools .tool { pointer-events: auto; } 
 
-    /* The copy that follows your finger is a bit bigger so your finger doesn't hide it */
+
     .tool-ghost img {
-      max-width: 100px;
-      max-height: 84px;
+      max-width: 120px;
+      max-height: 104px;
     }
-    .tool.dragging { opacity: 0.4; }  /* the slot dims while you carry its ghost */
+    .tool.dragging { opacity: 0.4; }  
     .tool-ghost {
       position: fixed;
       top: 0;
@@ -217,16 +273,26 @@
       pointer-events: none;
       z-index: 5;
     }
-    
+    /* FLOATING ICONS
+        - .heart is the style shared by every icon that floats above a drawing
+        this includes the heart, sad face, chat bubble and mood icons. 
+        sketch.js is what moves them
+    */
     .heart {
       position: absolute;
       top: 0;
       left: 0;
-      width: 90px;       /* size of the heart and sad icons */
+      width: 90px;       
       height: auto;
       pointer-events: none;
       z-index: 1;
     }
+
+    /* MAP BUTTON
+        - #mapbtn is the image on the right, centered like the tools bar on the left.
+        -Gets hidden while the color question is open, and while you are in
+        the map view only the back button shows
+    */
     #mapBtn {
       position: fixed;
       right: calc(14px + env(safe-area-inset-right));
@@ -241,13 +307,18 @@
     #mapBtn[hidden] { display: none; }
     #mapBtn img {
       display: block;
-      height: 150px;      /* resize the map button here */
+      height: 150px;      
       width: auto;
       pointer-events: none;
     }
     body.rotated #mapBtn { right: 14px; }
     body:has(#colorPicker:not([hidden])) #mapBtn { visibility: hidden; }
 
+
+    /* ADD AND BACK BUTTONS
+        - These buttons sit at the same spot and only one shows at a time
+        Add Drawing in the gallery and Back in the Map view.
+    */
       #addBtn, #backBtn {
       background: none;
       padding: 0;
@@ -263,9 +334,17 @@
   </style>
 </head>
 <body>
+
+<!-- Touch layer, world and photo canvas
+  - The three layers that fill the screen.
+-->
   <div id="touchLayer"></div>
   <div id="world"></div>
   <canvas id="drawing"></canvas>
+
+  <!-- Tools panel
+  - The left side with the three draggable tools
+-->
   <div id="tools" hidden>
     <img id="toolsBg" src="ToolsBar.png" alt="">
     <div id="toolList">
@@ -274,8 +353,16 @@
       <div class="tool" data-tool="hand"><img src="Hand_Main.png" alt="hand" draggable="false"></div>
     </div>
   </div>
+
+  <!-- Map button
+  - The map on the right that opens the zoomed out map view
+-->
   <button id="mapBtn" hidden aria-label="Map"><img src="Map.png" alt=""></button>
 
+
+  <!-- Bottom controls
+  - Everything in the bottom strip. #buttons holds all buttons
+-->
   <div id="controls">
     <div id="sliderWrap">
       Sensitivity (raise it if lines are missing, lower it if the paper shows up)
@@ -303,8 +390,13 @@
     </div>
   </div>
 
+  <!-- Camera file input
+  - Hidden file picker. sketch.js clicks it to open the camera
+-->
+
   <input type="file" id="fileInput" accept="image/*" capture="environment" hidden>
 
   <script src="sketch.js?v=29"></script>
 </body>
 </html>
+

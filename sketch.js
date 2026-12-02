@@ -1,3 +1,4 @@
+// Grabs every HTML element the script needs to read or control
 const fileInput = document.getElementById('fileInput');
 const takeBtn = document.getElementById('takeBtn');
 const doneBtn = document.getElementById('doneBtn');
@@ -12,55 +13,88 @@ const controls = document.getElementById('controls');
 const mapBtn = document.getElementById('mapBtn');
 const backBtn = document.getElementById('backBtn');
 
-const MAX_SIZE = 1400; // shrink big phone photos so processing stays fast
-let sourceData = null; // the photo currently being edited
+//PHOTO SIZE LIMIT
+// maximum photo dimension in pixels, larger photos are shrunk
+const MAX_SIZE = 1400; 
+let sourceData = null; 
 
-// mode is 'start' (nothing yet), 'editing' (a photo is being tuned),
-// or 'floating' (the drawings are waddling around)
+
+//APP MODE
+// tracks the current screen: 'start', 'editing', 'floating', or 'map'
 let mode = 'start';
-const colorPicker = document.getElementById('colorPicker');
-let chosenColor = 'red'; // which marker color the next photo is scanned for
-let wipeOnLoad = false; // true when the next photo should clear all drawings
 
-// How many 90-degree clockwise turns your photos need to look upright.
-// Set by the Rotate button and remembered for next time.
+//COLOR PICKER STATE
+// The popup for choosing a marker color and the color the 
+//next photo is scanned for
+const colorPicker = document.getElementById('colorPicker');
+let chosenColor = 'red'; 
+
+//WIPE
+// When true, the next loaded photo clears all existing drawings first.
+let wipeOnLoad = false; 
+
+//PHOTO ROTATION MEMORY
+//Number of 90 degree clockwise turns photos need to look upright
 let photoTurns = 0;
 try { photoTurns = parseInt(localStorage.getItem('photoTurns'), 10) || 0; } catch (e) {}
 
-// ---------- Buttons ----------
 
-// In the waddling screen this is "Start over", which wipes everything.
-// While editing it is "Retake", which only replaces the current photo.
+
+
+
+// ** BUTTONS **  // 
+
+//TAKE/RETAKE BUTTON
+// Opens camera
 takeBtn.addEventListener('click', () => {
   wipeOnLoad = (mode === 'floating');
   fileInput.click();
 });
 
-// Adds another drawing and keeps the existing ones.
-// First asks which color was used, then opens the camera.
+//ADD BUTTON
+// shows the color picker so the user says which marker color
+// they drew in
 addBtn.addEventListener('click', () => {
   colorPicker.hidden = false;
 });
 
+// MAP BUTTON
+// switches to a zoomed-out map view when drawings are floating
 mapBtn.addEventListener('click', () => {
   if (mode === 'floating') enterMapMode();
 });
 
+// BACK BUTTON
+// Leaves the map view and returns to normal gallery
 backBtn.addEventListener('click', enterFloatMode);
 
+//COLOR CHOICE
+//Saves the picked color, hides the picker and opens camera
 colorPicker.addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-color]');
   if (!btn) return;
   chosenColor = btn.dataset.color;
   colorPicker.hidden = true;
   wipeOnLoad = false;
-  fileInput.click(); // still inside the tap, so iOS allows the camera to open
+  fileInput.click(); 
 });
 
+//DONE BUTTON
+// turns the edited photo into a floating creature
 doneBtn.addEventListener('click', addCreature);
 
+//SENSITIVITY SLIDER
+// Re-runs background removal whenever slider moves
 slider.addEventListener('input', removeBackground);
 
+
+
+
+
+// ** MODES**  // 
+
+// EDIT MODE
+// SHows the photo-editing controls and hides background tools
 function enterEditMode() {
   mode = 'editing';
   canvas.style.display = 'block';
@@ -75,6 +109,8 @@ function enterEditMode() {
   backBtn.hidden = true;
 }
 
+// FLOAT MODE
+// Shows the playspace where drawings waddle, with tools and the add button
 function enterFloatMode() {
   mode = 'floating';
   canvas.style.display = 'none';
@@ -86,10 +122,11 @@ function enterFloatMode() {
   takeBtn.hidden = true;
   tools.hidden = false;
   mapBtn.hidden = false;
-  applyCamera(); // back to the normal close-up view
+  applyCamera(); 
 }
 
-// The whole map shrunk to fit the screen: only the Back button and the map are shown
+//MAP MODE
+// Shrinks the whole world to fit the screen and only shows the back button
 function enterMapMode() {
   mode = 'map';
   addBtn.hidden = true;
@@ -99,8 +136,15 @@ function enterMapMode() {
   applyCamera();
 }
 
-// ---------- Taking the photo ----------
-// Turns the current photo 90 degrees clockwise (does not redo the background removal)
+
+
+
+// ** TAKING THE PHOTO **  // 
+
+//ROTATE PHOTO ONCE
+// Turns the current photo 90 degrees without redoing background removal
+// This had to be made because technically, the phone is vertical and not 
+//horizontal, so I had to rotate the photo to be rightside up when landscape.
 function rotateSourceOnce() {
   const tmp = document.createElement('canvas');
   tmp.width = sourceData.width;
@@ -118,6 +162,8 @@ function rotateSourceOnce() {
   sourceData = ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
+//ROTATE BUTTON
+// Rotates the photo, remembers turn count for next time
 rotateBtn.addEventListener('click', () => {
   if (!sourceData) return;
   rotateSourceOnce();
@@ -127,16 +173,18 @@ rotateBtn.addEventListener('click', () => {
 });
 
 
+// PHOTO LOADING
+// Reads the current photo, scales it down, starts editing
 fileInput.addEventListener('change', () => {
   const file = fileInput.files[0];
   if (!file) return;
 
-  setTimeout(applyOrientation, 300); // Safari can report the new size late
+  setTimeout(applyOrientation, 300); 
   const url = URL.createObjectURL(file);
   const img = new Image();
 
   img.onload = () => {
-    // Start over only wipes once a new photo has actually loaded
+
     if (wipeOnLoad) wipeCreatures();
     wipeOnLoad = false;
 
@@ -158,13 +206,18 @@ fileInput.addEventListener('change', () => {
   };
 
   img.src = url;
-  fileInput.value = ''; // lets you pick the same photo twice
+  fileInput.value = ''; 
 });
 
-// ---------- Removing the paper ----------
-// ---------- Ink colors ----------
-// Hue is the position on the color wheel (0-360). A pixel counts as this ink
-// if its hue is within `full` degrees of `center`, fading to nothing at `end`.
+
+
+
+
+
+// ** REMOVING THE WHITE PAPER **  // 
+
+// INK COLOR RANGES
+// Hue ranges (0-360 on the color wheel) for each marker color: 
 const INK_HUES = {
   red:    { center: 0,   full: 25, end: 50 },
   green:  { center: 135, full: 40, end: 70 },
@@ -172,8 +225,12 @@ const INK_HUES = {
   purple: { center: 275, full: 25, end: 50 }
 };
 
-const INK_BOOST = 1.5; // deepens pale pencil so it shows on the background (1 = off)
+//INK BOOST
+// Power applied to colors so a paler sketch gets deeper and still shown
+const INK_BOOST = 1.5; 
 
+// HUE CALCULATION
+// converts normal RBG values into a hue angle between 0 and 360
 function hueOf(r, g, b, max, d) {
   let h;
   if (max === r)      h = ((g - b) / d) % 6;
@@ -183,11 +240,15 @@ function hueOf(r, g, b, max, d) {
   return h < 0 ? h + 360 : h;
 }
 
+// HUE DISTANCE
+// Shortest distance between two hues
 function hueDist(h, center) {
   const d = Math.abs(h - center);
   return d > 180 ? 360 - d : d;
 }
 
+//HUE WEIGHT
+// Returns 1 inside a full range, 0 outside the end rage, and a fade in betweem
 function hueWeight(h, spec) {
   const dist = hueDist(h, spec.center);
   if (dist <= spec.full) return 1;
@@ -195,7 +256,8 @@ function hueWeight(h, spec) {
   return (spec.end - dist) / (spec.end - spec.full);
 }
 
-// Which of the four inks is this hue closest to?
+//NEAREST INK
+// Finds which of the four ink colors a given hue is closest to
 function nearestInk(h) {
   let best = null, bestD = 999;
   for (const name in INK_HUES) {
@@ -205,6 +267,9 @@ function nearestInk(h) {
   return best;
 }
 
+//PERCENTILE
+// Reads a histogram and returns the value below where a fraction
+// of pixels fall
 function percentile(hist, total, frac) {
   let c = 0;
   for (let v = 0; v < 256; v++) {
@@ -214,8 +279,9 @@ function percentile(hist, total, frac) {
   return 255;
 }
 
-// ---------- Removing the paper ----------
-
+//REMOVE BACKGROUND
+//Makes the paper transparent and keeps only pixels matching the chosen
+// ink color
 function removeBackground() {
   if (!sourceData) return;
 
@@ -223,7 +289,7 @@ function removeBackground() {
   const out = ctx.createImageData(sourceData.width, sourceData.height);
   const dst = out.data;
   const pixelCount = src.length / 4;
-  const s = slider.value / 100; // sensitivity: higher = picks up fainter lines
+  const s = slider.value / 100; 
 
   // 1. Find the paper's color in each channel (90th percentile)
   const hr = new Uint32Array(256), hg = new Uint32Array(256), hb = new Uint32Array(256);
@@ -266,44 +332,62 @@ function removeBackground() {
 }
 
 
-// ---------- The waddling drawings ----------
 
+
+
+
+
+// ** THE MAIN ELEMENTS/SETTINGS **  // 
+
+//The touch layer, the scrollable world, and the settings for its size and background
 const touchLayer = document.getElementById('touchLayer');
 
 const world = document.getElementById('world');
-const WORLD_SCALE = 3;      // how many screen-heights tall the map is (was 2, raise for a bigger map)
+const WORLD_SCALE = 3;      
 const BACKGROUND_SRC = 'background.png?v=2';
-let bgAspect = 0;           // the image's width / height, filled in once it loads
+let bgAspect = 0;          
 world.style.backgroundImage = `url('${BACKGROUND_SRC}')`;
-const PAN_THRESHOLD = 10;   // px a finger must move before it counts as a drag
-const HOLD_MS = 150;        // how long you hold still before drawings are pulled in
+const PAN_THRESHOLD = 10;  
+const HOLD_MS = 150;       
 
+
+// WORLD SIZE AND CAMERA
 let worldW = 0, worldH = 0;
-let camX = 0, camY = 0;     // top-left of the screen, in world coordinates
+let camX = 0, camY = 0;   
 
-// ---------- Keeping the layout sideways ----------
-// If the phone reports portrait (e.g. after the camera), rotate the whole page 90 degrees.
-// If the interface looks upside down, change this to 'ccw'.
+
+
+
+
+// ** KEEPING THE LAYOUT SIDEWAYS  **  // 
+
+//FORCED LANDSCAPE
+// If the phone reports portraits, the whole page is rotated 90 degrees
 const ROTATE_DIR = 'cw';
 let rotated = false;
 
-// The size of the screen as the layout sees it (swapped when rotated)
+//LAYOUT SIZE
+// Screen width and height, swapped when the page is rotateed
 function layoutW() { return rotated ? window.innerHeight : window.innerWidth; }
 function layoutH() { return rotated ? window.innerWidth : window.innerHeight; }
 
-// Turns a screen touch position into a layout position
+//TOUCH TO LAYOUT
+//Converts a screen touch position into layout coordinates
 function toLayout(cx, cy) {
   if (!rotated) return { x: cx, y: cy };
   if (ROTATE_DIR === 'cw') return { x: cy, y: window.innerWidth - cx };
   return { x: window.innerHeight - cy, y: cx };
 }
 
-// Top edge of the button row, in layout coordinates (not affected by rotation)
+// BUTTON ROW TOP
+// Y position of the top of the button row in layout coordinates
 function buttonsTop() {
   const pb = parseFloat(getComputedStyle(controls).paddingBottom) || 0;
   return layoutH() - pb - buttonsRow.offsetHeight;
 }
 
+// APPLY ORIENTATION
+// Rotates the page when the device is in portrait and resizes the world to match
 function applyOrientation() {
   rotated = window.innerHeight > window.innerWidth;
   const b = document.body;
@@ -320,15 +404,18 @@ function applyOrientation() {
   sizeWorld();
 }
 
+//CLAMP CAMERA
+// Keeps the camera inside the edges of the world
 function clampCamera() {
   camX = Math.min(Math.max(0, camX), Math.max(0, worldW - layoutW()));
   camY = Math.min(Math.max(0, camY), Math.max(0, worldH - layoutH()));
 }
 
+//APPLY CAMERA
+// Moves the world to match the camera or scales it to fit the screen in map mode
 function applyCamera() {
   world.style.transformOrigin = '0 0';
   if (mode === 'map') {
-    // Show the whole world, shrunk to fit and centered
     const s = Math.min(layoutW() / worldW, layoutH() / worldH);
     const ox = (layoutW() - worldW * s) / 2;
     const oy = (layoutH() - worldH * s) / 2;
@@ -338,11 +425,13 @@ function applyCamera() {
   }
 }
 
+// SIZE WORLD
+// Sets the world's width and height from the background image
 function sizeWorld() {
-  const aspect = bgAspect || (layoutW() / layoutH()); // until the image loads, guess screen shape
+  const aspect = bgAspect || (layoutW() / layoutH()); 
   worldH = layoutH() * WORLD_SCALE;
   worldW = worldH * aspect;
-  if (worldW < layoutW()) {   // a very tall image: make sure it still covers the screen
+  if (worldW < layoutW()) {   
     worldW = layoutW();
     worldH = worldW / aspect;
   }
@@ -352,19 +441,23 @@ function sizeWorld() {
   applyCamera();
 }
 
+//INITIAL WORLD SETUP
+// Sizes the world, applies orientation and centers the camera at startup
 sizeWorld();
 applyOrientation();
-// Start in the middle of the world
 camX = (worldW - layoutW()) / 2;
 camY = (worldH - layoutH()) / 2;
 applyCamera();
 
+//RESIZE LISTENERS
+// Re-checks the orientation whenever the window changes or the page becomes visible
 window.addEventListener('resize', applyOrientation);
 window.addEventListener('orientationchange', () => setTimeout(applyOrientation, 200));
 window.addEventListener('pageshow', applyOrientation);
 document.addEventListener('visibilitychange', applyOrientation);
 
-// Once the image loads, size the map to match it and start in the middle
+//BACKGROUND IMAGE LOADING
+//Once the background loads, the world is sized to its shape and the camera is centered.
 const bgImg = new Image();
 bgImg.onload = () => {
   bgAspect = bgImg.naturalWidth / bgImg.naturalHeight;
@@ -376,54 +469,73 @@ bgImg.onload = () => {
 };
 bgImg.src = BACKGROUND_SRC;
 
-// Tweak these to change how the touch feels
-const ATTRACT_SPEED = 240; // top speed (px/s) when rushing toward your finger
-const ATTRACT_EASE = 4;    // how quickly they speed up toward it (higher = snappier)
-const BURST_MIN = 380;     // scatter speed range (px/s) when you let go
+
+
+
+
+// TOUCH FEEL SETTINGS
+//Speeds and easing for pulling drawings towards you, scattering them and calming them down
+const ATTRACT_SPEED = 240; 
+const ATTRACT_EASE = 4;    
+const BURST_MIN = 380;     
 const BURST_MAX = 600;
-const SETTLE = 1.5;        // how quickly they calm back to normal drift (higher = faster)
+const SETTLE = 1.5;        
 
-const JUMP_TIME = 0.8;   // seconds for the two jumps
-const JUMP_H = 40;       // how high each jump goes (px)
-const HEART_TIME = 1.4;  // how long the heart floats before fading
-const PET_COOLDOWN = 2000; // ms before the same drawing can be hearted again
+//PETTING AND SAD ICON SETTINGS
+// Jump size and timing, heart duration and cooldowns for hand and broom
+const JUMP_TIME = 0.8;   
+const JUMP_H = 40;       
+const HEART_TIME = 1.4;  
+const PET_COOLDOWN = 2000; 
 
-const SAD_COOLDOWN = 2500; // ms before the same drawing can show the sad icon again
-const SAD_JUMPS = true;    // set to false if you want the sad icon without the jumps
+const SAD_COOLDOWN = 2500;
+const SAD_JUMPS = true;    
 
-const FOOD_RADIUS = 180;  // px: how close the food must be to a drawing to attract it
-const FOOD_SPEED = 260;   // top speed (px/s) when rushing to the food
-const FOOD_EASE = 5;      // how quickly they speed up toward it
+//FOOD SETTINGS
+//How close and how fast drawings rush toward the food tool
+const FOOD_RADIUS = 180; 
+const FOOD_SPEED = 260;   
+const FOOD_EASE = 5;      
 
-const BROOM_RADIUS = 160;  // px: how close the broom must be to scare a drawing
-const BROOM_SPEED = 300;   // top speed (px/s) when fleeing
-const BROOM_EASE = 6;      // how quickly they speed up away from it
+//BROOM SETTINGS
+// How close and how fast drawings flee from broom
+const BROOM_RADIUS = 160;  
+const BROOM_SPEED = 300;  
+const BROOM_EASE = 6;     
 
-const CHAT_RADIUS = 160;     // px between two drawings' centers to count as "near"
-const CHAT_CHANCE = 0.7;     // odds that two near drawings start talking
-const CHAT_MIN = 5.5;        // shortest conversation (seconds)
-const CHAT_MAX = 20.5;        // longest conversation (seconds)
-const CHAT_RETRY = 5;        // seconds before a pair that rolled "no" can roll again
-const CHAT_REST = 10;        // seconds a drawing waits after a conversation before chatting again
-const CHAT_BOUNCE_H = 14;    // height of the little chat bounces (px)
-const CHAT_BOUNCE_TIME = 0.35; // how long each bounce takes (seconds)
+//CHAT SETTINGS
+//Distance, odds, duration, and cooldowns and bounce style of conversation
+const CHAT_RADIUS = 160;    
+const CHAT_CHANCE = 0.7;     
+const CHAT_MIN = 5.5;       
+const CHAT_MAX = 20.5;       
+const CHAT_RETRY = 5;        
+const CHAT_REST = 10;       
+const CHAT_BOUNCE_H = 14;   
+const CHAT_BOUNCE_TIME = 0.35; 
 
-const MOOD_CHANCE = 1;   // odds a finished conversation leaves them with a mood
-const ANGRY_SHARE = 0.5;   // when there is a mood, odds it's angry (the rest are happy)
-const MOOD_TIME = 15;      // seconds the mood icons stay above their heads
+//MOOD AND FIGHT SETTINGS
+//Odds and durations for moods after a chat and for fights between angry drawings
+const MOOD_CHANCE = 1;  
+const ANGRY_SHARE = 0.5;  
+const MOOD_TIME = 15;      
 
-const FIGHT_CHANCE = 0.5;  // odds an angry conversation turns into a fight
-const FIGHT_TIME = 10;     // seconds the fight GIF plays
+const FIGHT_CHANCE = 0.5; 
+const FIGHT_TIME = 10;     
 
-let creatures = []; // every drawing on the screen
+
+// RUNTIME STATE
+// The creature list, the animation loop handle and current touch, food and broom positions
+let creatures = []; 
 let rafId = null;
 let lastTime = 0;
 let touch = { active: false, mode: 'hold', x: 0, y: 0, sx: 0, sy: 0, lx: 0, ly: 0, t0: 0 };
-let food = { active: false, x: 0, y: 0 }; // x, y in world coordinates
-// x, y are in world coordinates. sx/sy is where the finger started and
-// lx/ly is where it was last, both in screen coordinates.
-let broom = { active: false, x: 0, y: 0 }; // x, y in world coordinates
+let food = { active: false, x: 0, y: 0 }; 
+let broom = { active: false, x: 0, y: 0 }; 
 
+
+// START TOUCH
+// Begins tracking a finger or mouse press on the playspace
 function startTouch(x, y) {
   if (touch.active || mode !== 'floating') return;
   touch.active = true;
@@ -435,17 +547,21 @@ function startTouch(x, y) {
   touch.t0 = performance.now();
 }
 
+
+
+// MOVE TOUCH
+// Turns a hold into a pan once the finger moves far enough, then drags the camera or follows fingers
 function moveTouch(x, y) {
   if (!touch.active) return;
 
-  // Moved far enough from where it started: this is a drag, not a hold
+
   if (touch.mode === 'hold' &&
       Math.hypot(x - touch.sx, y - touch.sy) > PAN_THRESHOLD) {
     touch.mode = 'pan';
   }
 
   if (touch.mode === 'pan') {
-    camX -= x - touch.lx;   // drag the world with your finger
+    camX -= x - touch.lx;   
     camY -= y - touch.ly;
     clampCamera();
     applyCamera();
@@ -457,13 +573,17 @@ function moveTouch(x, y) {
   touch.ly = y;
 }
 
+
+// END TOUCH
+// Stops tracking the touch and scatters the drawings if it was a hold. 
 function endTouch() {
   if (!touch.active) return;
   touch.active = false;
-  if (touch.mode === 'hold') scatter(touch.x, touch.y); // only scatter after a hold
+  if (touch.mode === 'hold') scatter(touch.x, touch.y); 
 }
 
-// Phone: touch events (preventDefault stops Safari from hijacking the gesture)
+// PHONE TOUCH EVENTS
+// Listens for finger events on the touch layer and blocks Safari gestures 
 touchLayer.addEventListener('touchstart', (e) => {
   e.preventDefault();
   const t = e.touches[0];
@@ -483,12 +603,15 @@ touchLayer.addEventListener('touchend', (e) => {
 });
 touchLayer.addEventListener('touchcancel', endTouch);
 
-// Computer: mouse events
+// COMPUTER MOUSE EVENTS
+// The same press, move, and release for mouse users 
 touchLayer.addEventListener('mousedown', (e) => { const p = toLayout(e.clientX, e.clientY); startTouch(p.x, p.y); });
 window.addEventListener('mousemove', (e) => { const p = toLayout(e.clientX, e.clientY); moveTouch(p.x, p.y); });
 window.addEventListener('mouseup', endTouch);
 
-// Send every drawing flying outward from the point where the finger was
+
+// SCATTER
+// Sends every drawing flying outward from the point where the finger was released
 function scatter(fx, fy) {
   for (const c of creatures) {
     if (c.fighting) continue;
@@ -497,9 +620,8 @@ function scatter(fx, fy) {
     const dy = (c.y + c.h / 2) - fy;
     const dist = Math.hypot(dx, dy);
 
-    // Away from the finger, or a random direction if right on top of it
     let angle = dist > 5 ? Math.atan2(dy, dx) : Math.random() * Math.PI * 2;
-    angle += (Math.random() - 0.5) * 1.6; // spread them out a bit
+    angle += (Math.random() - 0.5) * 1.6; 
 
     const burst = BURST_MIN + Math.random() * (BURST_MAX - BURST_MIN);
     c.vx = Math.cos(angle) * burst;
@@ -507,10 +629,15 @@ function scatter(fx, fy) {
   }
 }
 
-// ----- Adding and removing drawings -----
 
+
+
+
+// ** ADDING CREATURES **  // 
+
+// ADD CREATURE
+// Crops the finished drawing, turns it into a moving creature and enters the gallery
 function addCreature() {
-  // 1. Find the bounding box of the drawing (pixels that aren't transparent)
   const w = canvas.width;
   const h = canvas.height;
   const data = ctx.getImageData(0, 0, w, h).data;
@@ -540,14 +667,16 @@ function addCreature() {
   const bw = maxX - minX + 1;
   const bh = maxY - minY + 1;
 
-  // 2. Crop just the drawing onto its own new canvas
+ //Cropping:
+ //Copies just the drawing onto its new canvas
   const el = document.createElement('canvas');
   el.className = 'creature';
   el.width = bw;
   el.height = bh;
   el.getContext('2d').drawImage(canvas, minX, minY, bw, bh, 0, 0, bw, bh);
 
-  // 3. Size it for the screen
+  //Sizing:
+  // Scales the creature to abt 30% of the smaller screen side
   const target = Math.min(layoutW(), layoutH()) * 0.3;
   const scale = target / Math.max(bw, bh);
   const cw = bw * scale;
@@ -556,10 +685,11 @@ function addCreature() {
   el.style.height = ch + 'px';
   world.appendChild(el);
 
-  // 4. Give it its own position, drift direction and waddle rhythm
+  //Creature setup:
+  //Gives it a start position, drift direction, waddle rhythm and empty animation state. 
   const viewBottom = buttonsTop() - 8;
   const angle = Math.random() * Math.PI * 2;
-  const speed = 50 + Math.random() * 40; // its normal "cruising" speed (px/s)
+  const speed = 50 + Math.random() * 40; 
   creatures.push({
     el: el,
     w: cw,
@@ -568,19 +698,19 @@ function addCreature() {
     y: camY + (viewBottom - ch) / 2,
     vx: Math.cos(angle) * speed,
     vy: Math.sin(angle) * speed,
-    cruise: speed,                      // what it settles back to after a scatter
-    phase: Math.random() * Math.PI * 2, // so they don't all waddle in sync
-    step: 8 + Math.random() * 3  ,       // each one has its own step speed
-    jumpT: -1,            // -1 = not jumping
+    cruise: speed,                     
+    phase: Math.random() * Math.PI * 2, 
+    step: 8 + Math.random() * 3  ,       
+    jumpT: -1,            
     lastPet: -Infinity,
     heartEl: null,
     heartT: 0,
     lastScare: -Infinity,
-    chatT: -1,            // -1 = not chatting, otherwise seconds into the conversation
+    chatT: -1,           
     chatLen: 0,
     chatPartner: null,
     chatEl: null,
-    chatReadyAt: 0,       // earliest time (ms) this drawing can start chatting
+    chatReadyAt: 0,       
     bounceT: -1,
     bounceTimer: 0,
     moodEl: null,
@@ -590,13 +720,14 @@ function addCreature() {
 
   enterFloatMode();
 
-  // Start the animation loop if it isn't already running
   if (!rafId) {
     lastTime = performance.now();
     rafId = requestAnimationFrame(tick);
   }
 }
 
+// WIPE CREATURES
+// Removes every creature, icon and fight from the screen and stops the animation loop. 
 function wipeCreatures() {
   for (const c of creatures) {
     c.el.remove();
@@ -611,11 +742,8 @@ function wipeCreatures() {
   fights = [];
 }
 
-// ----- The animation loop -----
-
-// ----- Conversations between drawings -----
-
-// Looks for two nearby drawings and rolls the dice once per encounter
+//CHECK CHATS
+// Looks for two nearby free drawings and rolls the dice on whether they start talking
 function checkChats(now) {
   for (let i = 0; i < creatures.length; i++) {
     const a = creatures[i];
@@ -632,11 +760,13 @@ function checkChats(now) {
       } else {
         a.chatReadyAt = b.chatReadyAt = now + CHAT_RETRY * 1000;
       }
-      break; // this drawing has had its roll for now
+      break; 
     }
   }
 }
 
+//START CHAT
+// Puts two drawings into a conversation of random length and shows the icon over each.
 function startChat(a, b) {
   const len = CHAT_MIN + Math.random() * (CHAT_MAX - CHAT_MIN);
   for (const [c, partner] of [[a, b], [b, a]]) {
@@ -647,14 +777,15 @@ function startChat(a, b) {
     c.bounceT = -1;
     c.bounceTimer = 0.3 + Math.random();
     c.chatEl = document.createElement('img');
-    c.chatEl.className = 'heart';   // same floating-icon style as the heart
+    c.chatEl.className = 'heart';   
     c.chatEl.src = 'Chat.png';
     c.chatEl.alt = '';
     world.appendChild(c.chatEl);
   }
 }
 
-// Ends the conversation for a drawing and for whoever it was talking to
+// END CHAT
+// Ends the conversation for drawings
 function endChat(c) {
   if (c.chatT < 0) return;
   const partner = c.chatPartner;
@@ -662,36 +793,48 @@ function endChat(c) {
   if (partner && partner.chatPartner === c) stopChatFor(partner);
 }
 
+// STOP CHAT FOR ONE
+// Clears one drawing's chat state, starts rest period and sends it wandering in a new direction
 function stopChatFor(c) {
   c.chatT = -1;
   c.chatPartner = null;
   if (c.chatEl) { c.chatEl.remove(); c.chatEl = null; }
   c.chatReadyAt = performance.now() + CHAT_REST * 1000;
 
-  // Wander off in a fresh direction
   const angle = Math.random() * Math.PI * 2;
   c.vx = Math.cos(angle) * c.cruise;
   c.vy = Math.sin(angle) * c.cruise;
 }
 
-// ----- Moods after a conversation -----
 
+
+
+
+
+// ** MOODS **  // 
+
+// SET MOOD
+// Shows a mood icon above a drawing, replacing any previous
 function setMood(c, src) {
   removeMood(c);
   c.moodEl = document.createElement('img');
-  c.moodEl.className = 'heart';   // same floating-icon style as the heart
+  c.moodEl.className = 'heart';   
   c.moodEl.src = src;
   c.moodEl.alt = '';
   world.appendChild(c.moodEl);
   c.moodT = 0;
 }
 
+
+// REMOVE MOOD
+// Deletes a drawing's mood icon if it has one. 
 function removeMood(c) {
   if (c.moodEl) { c.moodEl.remove(); c.moodEl = null; }
 }
 
-// Called when a conversation finishes: maybe leave both drawings angry or happy,
-// and an angry pair might start a fight
+//CHAT MOOD
+// After a conversation, leaves both drawings angry or happy and the
+// angry pair may start a fight
 function chatMood(a, b) {
   if (!a || !b || Math.random() >= MOOD_CHANCE) return;
 
@@ -704,19 +847,22 @@ function chatMood(a, b) {
   const icons = angry
     ? ['Exclamation.png', 'AngryMarks.png']
     : ['HappyMarks.png', 'Smile.png'];
-  if (Math.random() < 0.5) icons.reverse(); // which drawing gets which icon is random
+  if (Math.random() < 0.5) icons.reverse(); 
   setMood(a, icons[0]);
   setMood(b, icons[1]);
 }
-// ----- Fights -----
 
-let fights = []; // every fight currently going on
+//FIGHT LIST
+// Every fight currently happening
+let fights = [];
 
+//START FIGHT
+// Hides both drawings and shows a fight GIF in their place
 function startFight(a, b) {
   for (const c of [a, b]) {
     c.fighting = true;
     removeMood(c);
-    c.el.style.visibility = 'hidden'; // the drawing disappears while the GIF plays
+    c.el.style.visibility = 'hidden'; 
   }
   const el = document.createElement('img');
   el.className = 'fight';
@@ -726,7 +872,8 @@ function startFight(a, b) {
   fights.push({ a: a, b: b, t: 0, el: el });
 }
 
-// Keeps each fight GIF between its two drawings and ends it when time is up
+//UPDATE FIGHTS
+// Keeps each fight GIF centered between its two drawings and ends it when the time is up
 function updateFights(dt) {
   for (let i = fights.length - 1; i >= 0; i--) {
     const f = fights[i];
@@ -741,6 +888,8 @@ function updateFights(dt) {
   }
 }
 
+// END FIGHT
+// Removes the GIF, brings the drawings back, and gives one a winner icon and the other a loser icon
 function endFight(f) {
   f.el.remove();
   const [win, lose] = Math.random() < 0.5 ? [f.a, f.b] : [f.b, f.a];
@@ -749,7 +898,6 @@ function endFight(f) {
     c.fighting = false;
     c.el.style.visibility = '';
     c.chatReadyAt = performance.now() + CHAT_REST * 1000;
-    // Wander off in a fresh direction
     const angle = Math.random() * Math.PI * 2;
     c.vx = Math.cos(angle) * c.cruise;
     c.vy = Math.sin(angle) * c.cruise;
@@ -759,6 +907,10 @@ function endFight(f) {
   setMood(lose, 'Loser.png');
 }
 
+
+
+// ANIMATION LOOP
+// Runs every frame: updates chats, fights, movement, tool reactions and all floating icons
 function tick(now) {
   if (creatures.length === 0) {
     rafId = null;
@@ -769,41 +921,39 @@ function tick(now) {
   lastTime = now;
 
   const W = worldW;
-  // Floor of the world, leaving room for the button row at the bottom of the screen
   const bottom = worldH - (layoutH() - buttonsTop()) - 8;
 
-  checkChats(now); // do any two nearby drawings start talking?
+  checkChats(now); 
   updateFights(dt);
 
   for (const c of creatures) {
-    // Distance from this drawing to the food and to the broom (if being dragged)
+    // Tool distances:
+    // Measures how far this drawing is from food and for the broom
     const fdx = food.x - (c.x + c.w / 2);
     const fdy = food.y - (c.y + c.h / 2);
     const fdist = Math.hypot(fdx, fdy) || 1;
 
-    const bdx = (c.x + c.w / 2) - broom.x; // points away from the broom
+    const bdx = (c.x + c.w / 2) - broom.x; 
     const bdy = (c.y + c.h / 2) - broom.y;
     const bdist = Math.hypot(bdx, bdy) || 1;
 
+    //Steering:
+    // Chooses velocity from fighting, food, broom, finger hold or normal drift
     if (c.fighting) {
-      // busy fighting: ignore the tools
     } else if (food.active && fdist < FOOD_RADIUS) {
       endChat(c);
-      // Food is close: rush toward it, slowing down as they arrive
       const want = Math.min(FOOD_SPEED, fdist * 2);
       const ease = Math.min(1, FOOD_EASE * dt);
       c.vx += (fdx / fdist * want - c.vx) * ease;
       c.vy += (fdy / fdist * want - c.vy) * ease;
     } else if (broom.active && bdist < BROOM_RADIUS) {
       endChat(c);
-      scare(c); // shows the sad icon (once per cooldown)
-      // Broom is close: run straight away from it
+      scare(c); 
       const ease = Math.min(1, BROOM_EASE * dt);
       c.vx += (bdx / bdist * BROOM_SPEED - c.vx) * ease;
       c.vy += (bdy / bdist * BROOM_SPEED - c.vy) * ease;
     } else if (touch.active && touch.mode === 'hold' && now - touch.t0 > HOLD_MS) {
       endChat(c);
-      // Finger is down: steer toward it, slowing down as they get close
       const dx = touch.x - (c.x + c.w / 2);
       const dy = touch.y - (c.y + c.h / 2);
       const dist = Math.hypot(dx, dy) || 1;
@@ -812,46 +962,50 @@ function tick(now) {
       c.vx += (dx / dist * want - c.vx) * ease;
       c.vy += (dy / dist * want - c.vy) * ease;
     } else if (c.chatT < 0) {
-      // Finger is up: calm back down to normal drift speed, keeping the direction
       const sp = Math.hypot(c.vx, c.vy) || 1;
       const newSp = c.cruise + (sp - c.cruise) * Math.exp(-SETTLE * dt);
       c.vx *= newSp / sp;
       c.vy *= newSp / sp;
     }
 
-    // Is it mid-conversation? (a chat ends on its own after its length is up)
+    // Converstation timing:
+    // advances the chat clock and ends the chat when its length is up
     let chatting = c.chatT >= 0;
     if (chatting) {
       c.chatT += dt;
       if (c.chatT >= c.chatLen) {
-        const partner = c.chatPartner; // grab it before endChat clears it
+        const partner = c.chatPartner; 
         endChat(c);
         chatMood(c, partner);
         chatting = false;
       }
     }
 
-    // Move (talking drawings stand still)
+    //Movement:
+    // moves the drawing, bounces it off the world edges and speeds up its waddle when it moves faster.
     if (!chatting && !c.fighting) {
       c.x += c.vx * dt;
       c.y += c.vy * dt;
 
-      // Bounce off the edges
+      
       if (c.x < 0) { c.x = 0; c.vx = Math.abs(c.vx); }
       if (c.x + c.w > W) { c.x = W - c.w; c.vx = -Math.abs(c.vx); }
       if (c.y < 0) { c.y = 0; c.vy = Math.abs(c.vy); }
       if (c.y + c.h > bottom) { c.y = bottom - c.h; c.vy = -Math.abs(c.vy); }
 
-      // Waddle faster when moving faster
+    
       const speedNow = Math.hypot(c.vx, c.vy);
       const excite = Math.min(2.5, Math.max(1, speedNow / c.cruise));
       c.phase += dt * c.step * excite;
     }
 
+    //Waddle:
+    //Tilt and small hop that makes it look like its walking.
     const tilt = chatting ? 0 : Math.sin(c.phase) * 0.22;
     const waddleHop = chatting ? 0 : Math.abs(Math.sin(c.phase)) * 8;
 
-    // Two quick jumps when petted (the abs of one sine wave makes two humps)
+    //Petting jumps:
+    // two quick jumps while being pet
     let jumpLift = 0;
     if (c.jumpT >= 0) {
       c.jumpT += dt;
@@ -859,7 +1013,8 @@ function tick(now) {
       else jumpLift = Math.abs(Math.sin(c.jumpT / JUMP_TIME * Math.PI * 2)) * JUMP_H;
     }
 
-    // Small occasional bounces while talking
+    // Chat bounces:
+    // small occasional hops while a drawing is talking
     if (chatting) {
       c.bounceTimer -= dt;
       if (c.bounceTimer <= 0 && c.bounceT < 0) {
@@ -874,12 +1029,15 @@ function tick(now) {
       else bounceLift = Math.sin(c.bounceT / CHAT_BOUNCE_TIME * Math.PI) * CHAT_BOUNCE_H;
     }
 
+    // Final position:
+    // Combines all hops and applies the position and tilt to the drawing
     const hop = waddleHop + jumpLift + bounceLift;
 
     c.el.style.transform =
       `translate(${c.x}px, ${c.y - hop}px) rotate(${tilt}rad)`;
 
-    // The heart/sad icon rises above the drawing and fades out
+    //Heart and sad icon:
+    // rises above the drawing and fades out, then it's removed  
     if (c.heartEl) {
       c.heartT += dt;
       const p = c.heartT / HEART_TIME;
@@ -893,7 +1051,8 @@ function tick(now) {
       }
     }
 
-    // The chat icon bobs above its head (it sits higher if a heart is showing too)
+    //Chat icon:
+    // bobs above the drawing's head and sits higher if a heart is showing too 
     if (c.chatEl) {
       const bob = Math.abs(Math.sin(c.chatT * 5)) * 8;
       const higher = c.heartEl ? 36 : 0;
@@ -901,7 +1060,8 @@ function tick(now) {
         `translate(${c.x + c.w / 2}px, ${c.y - hop - 6 - bob - higher}px) translate(-50%, -100%)`;
     }
 
-        // The mood icon bobs above its head for MOOD_TIME seconds, even while it walks around
+    //Mood icon:
+    // bobs above head for MOOD_TIME seconds, even while the drawing walks around
     if (c.moodEl) {
       c.moodT += dt;
       if (c.moodT >= MOOD_TIME) {
@@ -919,32 +1079,42 @@ function tick(now) {
   rafId = requestAnimationFrame(tick);
 }
 
-// ---------- Tools (drag onto a drawing) ----------
 
+
+
+
+// ** TOOLS **  // 
+//TOOL STATE
+// The tools panel and the variables tracking the tool currently being dragged
 const tools = document.getElementById('tools');
 let ghost = null;
-let ghostPos = { x: 0, y: 0 }; // where the dragged tool is, in layout coordinates
-let ghostFrame = 0;            // 0 = main picture, 1 = animation picture
+let ghostPos = { x: 0, y: 0 }; 
+let ghostFrame = 0;            
 let animTimer = null;
 
-// The two pictures each animated tool flips between
+// TOOL ANIMATION FRAMES
+// The two pictures each animated tool flips between and how fast
 const TOOL_FRAMES = {
   hand:  ['Hand_Main.png',  'Hand_Anim.png'],
   broom: ['Broom_Main.png', 'Broom_Anim.png']
 };
-const ANIM_MS = 180; // how fast the tool flips between its two pictures
+const ANIM_MS = 180; 
 
-// Load the extra pictures ahead of time so the swap never flickers
+//IMAGE PRELOAD
+// Loads the extra pictures ahead of time so swapping never flickers
 ['HeartIcon.png', 'SadIcon.png', 'Hand_Anim.png', 'Broom_Anim.png'].forEach((src) => {
   new Image().src = src;
 });
 
+
+// TOOL DRAGGING
+// Picks up tool on press, creates a draggable copy and cleans everything up on release.
 tools.addEventListener('pointerdown', (e) => {
   const tool = e.target.closest('.tool');
   if (!tool || mode !== 'floating' || ghost) return;
   e.preventDefault();
 
-  tool.setPointerCapture(e.pointerId); // keep getting events even off the button
+  tool.setPointerCapture(e.pointerId); 
   tool.classList.add('dragging');
 
   ghost = tool.cloneNode(true);
@@ -954,7 +1124,6 @@ tools.addEventListener('pointerdown', (e) => {
   const p0 = toLayout(e.clientX, e.clientY);
   moveGhost(p0.x, p0.y, tool.dataset.tool);
 
-  // Flip the tool between its two pictures while it's touching a drawing
   ghostFrame = 0;
   animTimer = setInterval(updateGhostFrame, ANIM_MS);
 
@@ -979,18 +1148,17 @@ tools.addEventListener('pointerdown', (e) => {
   tool.addEventListener('pointercancel', onEnd);
 });
 
-// Which drawings is the dragged hand or broom touching right now?
+//DRAWINGS UNDER TOOL
+// Returns the drawings the dragged hand is over or the dragged broom is close to
 function drawingsUnderGhost(toolName) {
   const found = [];
   for (const c of creatures) {
     if (c.fighting) continue;
     if (toolName === 'hand') {
-      // Over the drawing itself (creature positions are in world coords, so shift by the camera)
       const left = c.x - camX, top = c.y - camY;
       if (ghostPos.x >= left && ghostPos.x <= left + c.w &&
           ghostPos.y >= top && ghostPos.y <= top + c.h) found.push(c);
     } else if (toolName === 'broom') {
-      // Close enough to scare it
       const dx = (c.x + c.w / 2) - (ghostPos.x + camX);
       const dy = (c.y + c.h / 2) - (ghostPos.y + camY);
       if (Math.hypot(dx, dy) < BROOM_RADIUS) found.push(c);
@@ -999,19 +1167,22 @@ function drawingsUnderGhost(toolName) {
   return found;
 }
 
-// Swaps the dragged tool's picture back and forth while it's touching a drawing
+//UPDATE TOOL PICTURE
+// Flips the dragged tool between its two pictures while it touches a drawing
 function updateGhostFrame() {
   if (!ghost) return;
   const name = ghost.dataset.tool;
   const frames = TOOL_FRAMES[name];
-  if (!frames) return; // food has no animation
+  if (!frames) return; 
 
   const acting = drawingsUnderGhost(name).length > 0;
-  ghostFrame = acting ? 1 - ghostFrame : 0; // rests on the main picture when not touching
+  ghostFrame = acting ? 1 - ghostFrame : 0; 
   const img = ghost.querySelector('img');
   if (img && !img.src.endsWith(frames[ghostFrame])) img.src = frames[ghostFrame];
 }
 
+//MOVE TOOL
+// Moves the dragged tool to the pointer and activates its effect: food, broom or petting
 function moveGhost(x, y, toolName) {
   ghostPos.x = x;
   ghostPos.y = y;
@@ -1031,15 +1202,13 @@ function moveGhost(x, y, toolName) {
     return;
   }
 
-  // Hand: pet any drawing it's over
   for (const c of drawingsUnderGhost('hand')) pet(c);
 }
 
-// ----- Icons that pop up above a drawing -----
-
-// Makes the drawing jump twice (if asked to) and floats an icon above it
+// REACT
+// Optionally makes a drawing jump twice and floats an icon above it
 function react(c, src, jump) {
-  if (jump) c.jumpT = 0; // tick() runs the two jumps
+  if (jump) c.jumpT = 0; 
 
   if (c.heartEl) c.heartEl.remove();
   c.heartEl = document.createElement('img');
@@ -1047,9 +1216,11 @@ function react(c, src, jump) {
   c.heartEl.src = src;
   c.heartEl.alt = '';
   world.appendChild(c.heartEl);
-  c.heartT = 0; // tick() floats it up and fades it
+  c.heartT = 0; 
 }
 
+//PET
+// Shows a heart and jumps when petted, at most once per cooldown.
 function pet(c) {
   const now = performance.now();
   if (now - c.lastPet < PET_COOLDOWN) return;
@@ -1057,6 +1228,8 @@ function pet(c) {
   react(c, 'HeartIcon.png', true);
 }
 
+// SCARE
+// Shows a sad icon when scared by the broom, at most once per cooldown
 function scare(c) {
   const now = performance.now();
   if (now - c.lastScare < SAD_COOLDOWN) return;
